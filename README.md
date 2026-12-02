@@ -17,7 +17,7 @@ Free, no ads, no account, and **no internet access**: what you open stays on you
 
 | Kind | Files | What you get |
 | --- | --- | --- |
-| PDF | `.pdf` | Every page, with zoom and Find |
+| PDF | `.pdf` | Every page, sharp pictures up to 8× zoom, and Find |
 | Documents | `.docx` `.odt` `.rtf` | Headings, lists, tables and pictures |
 | Spreadsheets | `.xlsx` `.xlsm` `.xlsb` `.xls` `.ods` `.csv` `.tsv` | All sheets, tap a cell to see its full value |
 | Presentations | `.pptx` `.ppsx` | Slides with their pictures, speaker notes, full-screen slide show |
@@ -88,6 +88,9 @@ phone and Android version you use. Please don't attach private documents.
 DocReader is made by syauqi and is free to download and use. It is built with
 open-source software: the list, with each licence, is in the app (Settings →
 Open-source licences) and in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+DocReader is provided "as is", without warranty of any kind: the maker is not liable
+for any loss or damage from using it. Keep your own copies of important documents.
 
 DocReader is not made by or connected with Microsoft, Adobe or Google. Word, Excel and
 PowerPoint are trademarks of Microsoft; they are named here only to say which files
