@@ -10,7 +10,7 @@ description = "Safe, offline document parsing for DocReader. No Tauri dependency
 workspace = true
 
 [dependencies]
-calamine = "0.38"
+calamine = "0.39"
 csv-core = "0.1"
 cfb = "0.16"
 pulldown-cmark = { version = "0.13", default-features = false }
