@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="dark light">
+  <title>DocReader</title>
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="preload" href="fonts/ChakraPetch-SemiBold.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div id="app" class="app" data-mode="home">
+    <header class="bar">
+      <button id="btn-back" class="icon-btn" aria-label="Back to start" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <span id="bar-icon" class="bar-icon" aria-hidden="true"></span>
+      <div class="bar-title">
+        <h1 id="doc-title" class="wordmark">DocReader</h1>
+        <p id="doc-meta" class="meta"></p>
+      </div>
+      <div class="bar-actions">
+        <button id="btn-settings" class="icon-btn text-icon" aria-label="Settings">Aa</button>
+      </div>
+      <span id="progress" class="progress" hidden></span>
+    </header>
+
+    <nav id="doc-tools" class="doc-tools" aria-label="Document tools" hidden>
+      <button id="btn-search" class="tool" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span>Find</span>
+      </button>
+      <button id="btn-fit" class="tool">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Fit</span>
+      </button>
+      <button id="btn-present" class="tool" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="12" rx="1.5"/><path d="M10.5 8.2v4.6l4-2.3z"/><path d="M12 16.5v3M8.5 19.5h7"/></svg><span>Present</span>
+      </button>
+      <button id="btn-info" class="tool">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.4"/></svg><span>Info</span>
+      </button>
+    </nav>
+
+    <div id="searchbar" class="searchbar" role="search" hidden>
+      <label class="search-field">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+        <span class="sr-only">Find in document</span>
+        <input id="search-input" type="search" placeholder="Find in document" autocomplete="off" enterkeyhint="search">
+      </label>
+      <span id="search-count" class="search-count" aria-live="polite"></span>
+      <button id="search-prev" class="icon-btn" aria-label="Previous match"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+      <button id="search-next" class="icon-btn" aria-label="Next match"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      <button id="search-close" class="icon-btn" aria-label="Close search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+
+    <div id="notices" class="notices" aria-live="polite"></div>
+    <div id="cellbar" class="cellbar" hidden>
+      <span id="cell-ref" class="cell-ref" aria-label="Selected cell"></span>
+      <span class="fx" aria-hidden="true">fx</span>
+      <span id="cell-value" class="cell-value" aria-live="polite"></span>
+      <button id="cell-copy" class="icon-btn" aria-label="Copy cell">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
+      </button>
+    </div>
+    <main id="view" class="view" tabindex="-1"></main>
+
+    <p id="page-pill" class="page-pill" hidden></p>
+    <div id="zoom-bar" class="zoom-bar" hidden>
+      <button id="zoom-out" class="icon-btn" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+      <span id="zoom-level" class="zoom-level" aria-live="polite">Fit</span>
+      <button id="zoom-in" class="icon-btn" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+    </div>
+    <nav id="sheet-tabs" class="sheet-tabs" aria-label="Sheets" hidden></nav>
+    <div id="dock" class="dock">
+      <button id="btn-open" class="primary-btn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5A1.5 1.5 0 0 1 5.5 6H10l2 2h6.5A1.5 1.5 0 0 1 20 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><path d="M12 11v5M9.5 13.5h5"/></svg>
+        Open file
+      </button>
+    </div>
+  </div>
+
+  <dialog id="settings-dialog" class="panel" aria-labelledby="settings-title">
+    <div class="panel-head">
+      <h2 id="settings-title">Settings</h2>
+      <button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="panel-body">
+      <fieldset class="setting">
+        <legend>Style</legend>
+        <div class="segmented two">
+          <label><input type="radio" name="style" value="steel"><span>Steel</span></label>
+          <label><input type="radio" name="style" value="clean"><span>Clean</span></label>
+        </div>
+      </fieldset>
+      <fieldset class="setting">
+        <legend>Theme</legend>
+        <div class="segmented">
+          <label><input type="radio" name="theme" value="system"><span>Auto</span></label>
+          <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+          <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+        </div>
+      </fieldset>
+      <div class="setting">
+        <label for="font-size" class="setting-label">Text size <span id="font-size-value" class="meta"></span></label>
+        <div class="size-row">
+          <span class="a-small" aria-hidden="true">A</span>
+          <input id="font-size" type="range" min="85" max="160" step="5" value="100">
+          <span class="a-big" aria-hidden="true">A</span>
+        </div>
+      </div>
+      <div class="setting">
+        <p class="setting-label">Recent files</p>
+        <p class="meta setting-note">The list stays on this phone. Small files opened from other apps, like WhatsApp, are kept as a private copy so they open again.</p>
+        <button id="clear-recent" class="secondary-btn danger">Clear recent files</button>
+      </div>
+      <div class="setting">
+        <p class="setting-label">About DocReader <span id="app-version" class="meta"></span></p>
+        <p class="meta setting-note">DocReader has no internet access: what you open never leaves this phone. It is free and built with open-source software.</p>
+        <button id="open-licenses" class="secondary-btn">Open-source licences</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="licenses-dialog" class="panel tall" aria-labelledby="licenses-title">
+    <div class="panel-head">
+      <h2 id="licenses-title">Open-source licences</h2>
+      <button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="panel-body"><pre id="licenses-text" class="licenses-text">Loading…</pre></div>
+  </dialog>
+
+  <dialog id="row-dialog" class="panel" aria-labelledby="row-title">
+    <div class="panel-head">
+      <h2 id="row-title" class="row-title"></h2>
+      <button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="panel-body">
+      <p id="row-meta" class="meta"></p>
+      <div class="row-actions">
+        <button id="row-open" class="secondary-btn">Open</button>
+        <button id="row-remove" class="secondary-btn danger">Remove from Recent</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="info-dialog" class="panel" aria-labelledby="info-title">
+    <div class="panel-head">
+      <h2 id="info-title">About this file</h2>
+      <button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div id="info-body" class="panel-body"></div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="mock.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

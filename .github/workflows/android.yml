@@ -1,0 +1,198 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    # A version tag (v1.0.0) builds the release APK instead of the test one.
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Build the unsigned release APK (signed later on the Mac, see scripts/sign_release.sh)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  NDK_VERSION: "27.2.12479018"
+
+jobs:
+  test:
+    name: Test doc-core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Tests
+        run: cargo test -p doc-core --locked
+
+      - name: Clippy
+        run: cargo clippy -p doc-core --all-targets --locked -- -D warnings
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      - name: Audit dependencies
+        run: cargo audit
+
+      # The app's Settings > Open-source licences list must match the libraries built in.
+      - name: Licence list is up to date
+        run: python3 scripts/gen_licenses.py --check
+
+  android:
+    name: Build ${{ (startsWith(github.ref, 'refs/tags/v') || inputs.release) && 'release' || 'debug' }} APK
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # "true" for a release: no debugging, Rust's release profile, and no signature.
+      # The release key never comes to GitHub: scripts/sign_release.sh signs the APK
+      # on the developer's computer.
+      RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.release == true }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v4
+        with:
+          log-accepted-android-sdk-licenses: false
+
+      - name: Install NDK and platform
+        run: |
+          sdkmanager --install "ndk;${NDK_VERSION}" "platforms;android-35" "build-tools;35.0.0"
+          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      # 64-bit ARM only: what nearly every phone from the last years uses.
+      # Building for all four processor types made the APK four times bigger.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android-arm64
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-cli@2
+
+      - name: Generate the Android project
+        run: cargo tauri android init --ci
+
+      # The generated project comes with Tauri's default launcher icon.
+      - name: Use DocReader's launcher icons
+        run: |
+          res=src-tauri/gen/android/app/src/main/res
+          cp -R src-tauri/icons/android/. "$res/"
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            cmp "src-tauri/icons/android/mipmap-$d/ic_launcher.png" "$res/mipmap-$d/ic_launcher.png"
+          done
+
+      # File names for picked and shared files, and the phone's font size.
+      - name: Add the app's Android plugin
+        run: |
+          activity=$(find src-tauri/gen/android/app/src/main -name MainActivity.kt | head -n 1)
+          test -n "$activity"
+          cp src-tauri/android/DocReaderPlugin.kt "$(dirname "$activity")/"
+
+      # Offline (no INTERNET permission) and "Open with" / "Share" for supported files.
+      - name: Patch the Android manifest
+        run: python3 src-tauri/android/patch_manifest.py src-tauri/gen/android/app/src/main/AndroidManifest.xml
+
+      # Test APKs are signed with the project's fixed debug key, so a new build
+      # installs over the last one (keeping Recent) instead of needing an
+      # uninstall. It is a debug key with Android's public password "android":
+      # never use it for a release; Google Play needs your own release key.
+      - name: Use the project's debug signing key
+        if: env.RELEASE != 'true'
+        run: |
+          mkdir -p ~/.android
+          cp src-tauri/android/debug.keystore ~/.android/debug.keystore
+
+      # A test (debug-signed) APK, so it installs without a release key, but
+      # with the Rust code optimised and without debugging data: much smaller
+      # and faster. Panics still unwind, so the app's crash guards keep working.
+      # The release APK uses the release profile (Cargo.toml) and comes out unsigned.
+      # Both link the Rust library for phones with 16 KB memory pages too.
+      - name: Build APK
+        env:
+          CARGO_PROFILE_DEV_OPT_LEVEL: "s"
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_PROFILE_DEV_STRIP: "symbols"
+          CARGO_PROFILE_DEV_INCREMENTAL: "false"
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384"
+        run: |
+          if [ "$RELEASE" = true ]; then
+            cargo tauri android build --apk --target aarch64
+          else
+            cargo tauri android build --apk --debug --target aarch64
+          fi
+      - name: APK size
+        run: find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -exec ls -lh {} \;
+
+      - name: Check the APK is offline and opens files from other apps
+        run: |
+          apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)
+          echo "APK: $apk"
+          aapt="$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt"
+          "$aapt" dump permissions "$apk" | tee permissions.txt
+          if grep -q "android.permission.INTERNET" permissions.txt; then
+            echo "The APK requests INTERNET; DocReader must stay offline." && exit 1
+          fi
+          "$aapt" dump xmltree "$apk" AndroidManifest.xml > manifest.txt
+          for want in android.intent.action.VIEW android.intent.action.SEND application/pdf; do
+            grep -q "$want" manifest.txt || { echo "Missing $want in the APK manifest" && exit 1; }
+          done
+
+      - name: Check the app id, version, debugging and memory page size
+        run: |
+          apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)
+          aapt="$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt"
+          "$aapt" dump badging "$apk" > badging.txt
+          head -n 1 badging.txt
+          grep -q "^package: name='com.syauqi.docreader'" badging.txt || { echo "Wrong app id" && exit 1; }
+          if [ "$RELEASE" = true ]; then
+            if grep -q "application-debuggable" badging.txt; then echo "A release APK must not be debuggable" && exit 1; fi
+            if [ "${GITHUB_REF_TYPE}" = tag ]; then
+              grep -q "versionName='${GITHUB_REF_NAME#v}'" badging.txt || { echo "Version is not ${GITHUB_REF_NAME#v}: update src-tauri/tauri.conf.json" && exit 1; }
+            fi
+          fi
+          unzip -p "$apk" lib/arm64-v8a/libdocreader_lib.so > lib.so
+          python3 - lib.so <<'PY'
+          import struct, sys
+          d = open(sys.argv[1], "rb").read()
+          assert d[:5] == b"\x7fELF\x02", "not a 64-bit ELF library"
+          phoff = struct.unpack_from("<Q", d, 0x20)[0]
+          size, count = struct.unpack_from("<HH", d, 0x36)
+          aligns = [struct.unpack_from("<Q", d, phoff + i * size + 0x30)[0]
+                    for i in range(count) if struct.unpack_from("<I", d, phoff + i * size)[0] == 1]
+          print("Rust library LOAD segment alignment:", sorted({hex(a) for a in aligns}))
+          sys.exit(0 if aligns and min(aligns) >= 16384 else "The Rust library is not aligned for 16 KB pages")
+          PY
+          "$ANDROID_SDK_ROOT/build-tools/35.0.0/zipalign" -c -P 16 4 "$apk" && echo "APK is zip-aligned for 16 KB pages"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.RELEASE == 'true' && 'docreader-release-unsigned-apk' || 'docreader-debug-apk' }}
+          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: ${{ env.RELEASE == 'true' && 30 || 14 }}

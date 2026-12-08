@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The page may only call DocReader's own commands. File picking and reading happen in Rust, so no dialog or file-system permission is given to the page.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

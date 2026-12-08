@@ -1,0 +1,10 @@
+/target
+.DS_Store
+.env
+.env.*
+/ui/samples/real
+/src-tauri/gen
+/test-files/
+/release-key/
+/dist/
+*.jks
